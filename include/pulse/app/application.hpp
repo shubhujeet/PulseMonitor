@@ -8,7 +8,7 @@ namespace pulse::app
         // Constructor
         Application();
 
-        // Desctructor
+        // Destructor
         ~Application();
 
         // Application etry operation

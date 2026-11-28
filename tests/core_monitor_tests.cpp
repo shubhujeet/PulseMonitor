@@ -60,7 +60,67 @@ namespace
         return !pulse::core::calculate_memory_usage(memory)
                     .has_value();
     }
+
+
+    bool test_cpu_counter_rollback()
+    {
+        pulse::core::CpuMonitor monitor;
+
+        const pulse::core::CpuTimes first{
+            100, 200, 100
+        };
+
+        const pulse::core::CpuTimes second{
+            90, 250, 150
+        };
+
+        monitor.update(first);
+
+        return !monitor.update(second).has_value();
+    }
+
+    bool test_cpu_zero_delta()
+    {
+        pulse::core::CpuMonitor monitor;
+
+        const pulse::core::CpuTimes reading{
+            100, 200, 100
+        };
+
+        monitor.update(reading);
+
+        return !monitor.update(reading).has_value();
+    }
+
+    bool test_cpu_invalid_idle_delta()
+    {
+        pulse::core::CpuMonitor monitor;
+
+        const pulse::core::CpuTimes first{
+            100, 200, 100
+        };
+
+        const pulse::core::CpuTimes second{
+            150, 220, 110
+        };
+
+        monitor.update(first);
+
+        return !monitor.update(second).has_value();
+    }
+
+    bool test_memory_available_exceeds_total()
+    {
+        const pulse::core::MemoryInfo memory{
+            8000, 10000
+        };
+
+        return !pulse::core::calculate_memory_usage(memory)
+                    .has_value();
+    }
+
 }
+
 
 int main()
 {
@@ -93,6 +153,24 @@ int main()
     run_test(
         "Invalid memory data",
         test_invalid_memory_data());
+
+    // Loop Testing
+    run_test(
+        "CPU counter rollback",
+        test_cpu_counter_rollback());
+
+    run_test(
+        "CPU zero delta",
+        test_cpu_zero_delta());
+
+    run_test(
+        "CPU invalid idle delta",
+        test_cpu_invalid_idle_delta());
+
+    run_test(
+        "Memory available exceeds total",
+        test_memory_available_exceeds_total());
+
 
     return failed_tests == 0
         ? EXIT_SUCCESS

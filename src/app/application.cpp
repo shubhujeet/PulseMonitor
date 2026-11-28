@@ -2,12 +2,24 @@
 #include <iomanip>
 #include <iostream>
 #include <thread>
+#include <csignal>
 
 #include "pulse/app/application.hpp"
 #include "pulse/core/cpu_monitor.hpp"
 #include "pulse/core/memory_monitor.hpp"
 #include "pulse/core/system_info.hpp"
 #include "pulse/platform/windows/windows_system.hpp"
+#include "pulse/app/monitoring_collector.hpp"
+
+namespace
+{
+    volatile std::sig_atomic_t stop_requested = 0;
+
+    void handle_interrupt(int)
+    {
+        stop_requested = 1;
+    }
+}
 
 namespace pulse::app
 {
@@ -38,110 +50,65 @@ namespace pulse::app
     {
         initialize();
 
-        std::cout << "================================\n";
-        std::cout << "         PULSE MONITOR\n";
-        std::cout << "================================\n";
+        std::signal(SIGINT, handle_interrupt);
 
-        std::cout << "Version: 0.4.0\n";
-        std::cout << "Engine: C++20\n\n";
+        constexpr auto sampling_interval =
+            std::chrono::milliseconds{500};
+
+        auto next_sample =
+            std::chrono::steady_clock::now();
+
+        MonitoringCollector collector;
+
+    
+        std::cout << "\nPulse Monitor is running.\n";
+        std::cout << "Sampling interval: 500 ms\n";
+        std::cout << "Press Ctrl+C to stop.\n\n";
 
         std::cout << std::fixed << std::setprecision(2);
 
-        // Processor information
-        const auto processor_count =
-            core::SystemInfo::get_logical_processor_count();
-
-        std::cout << "Logical Processors: "
-                  << processor_count << '\n';
-
-        // CPU utilization
-        core::CpuMonitor cpu_monitor;
-
-        const auto first_cpu_reading =
-            platform::windows::get_cpu_times();
-
-        if (first_cpu_reading.has_value())
+        while (stop_requested == 0)
         {
-            // Establish the initial CPU counter baseline.
-            cpu_monitor.update(*first_cpu_reading);
-        }
+            next_sample += sampling_interval;
 
-        // Wait to allow CPU counters to accumulate.
-        std::this_thread::sleep_for(std::chrono::seconds{1});
+            const auto snapshot = collector.collect();
 
-        const auto second_cpu_reading =
-            platform::windows::get_cpu_times();
-
-        std::cout << "\nCPU Information:\n";
-
-        if (second_cpu_reading.has_value())
-        {
-            const auto cpu_usage =
-                cpu_monitor.update(*second_cpu_reading);
-
-            if (cpu_usage.has_value())
+            if (snapshot.cpu_usage.has_value())
             {
-                std::cout << "CPU Utilization: "
-                          << *cpu_usage << "%\n";
+                std::cout << *snapshot.cpu_usage << "%";
             }
             else
             {
-                std::cout << "CPU Utilization: Unavailable\n";
+                std::cout << "Warming up...";
             }
-        }
-        else
-        {
-            std::cout << "CPU Utilization: Unable to retrieve CPU times\n";
-        }
 
-        // Memory information
-        const auto memory_info =
-            core::SystemInfo::get_memory_info();
+            std::cout << " | Memory: ";
 
-        std::cout << "\nMemory Information:\n";
-
-        if (memory_info.has_value())
-        {
-            constexpr double BYTES_PER_GIB =
-                1024.0 * 1024.0 * 1024.0;
-
-            const double total_ram_gib =
-                memory_info->total_physical_bytes / BYTES_PER_GIB;
-
-            const double available_ram_gib =
-                memory_info->available_physical_bytes / BYTES_PER_GIB;
-
-            const double used_ram_gib =
-                total_ram_gib - available_ram_gib;
-
-            const auto memory_usage =
-                core::calculate_memory_usage(*memory_info);
-
-            std::cout << "Total Physical RAM: "
-                      << total_ram_gib << " GiB\n";
-
-            std::cout << "Available Physical RAM: "
-                      << available_ram_gib << " GiB\n";
-
-            std::cout << "Used Physical RAM: "
-                      << used_ram_gib << " GiB\n";
-
-            if (memory_usage.has_value())
+            if (snapshot.memory_usage.has_value())
             {
-                std::cout << "Memory Utilization: "
-                          << *memory_usage << "%\n";
+                std::cout << *snapshot.memory_usage << "%";
             }
             else
             {
-                std::cout << "Memory Utilization: Unavailable\n";
+                std::cout << "Unavailable";
+            }
+
+            std::cout << '\n';
+
+            const auto current_time =
+                std::chrono::steady_clock::now();
+
+            if (current_time < next_sample)
+            {
+                std::this_thread::sleep_until(next_sample);
+            }
+            else
+            {
+                next_sample = current_time;
             }
         }
-        else
-        {
-            std::cout << "Unable to retrieve memory information.\n";
-        }
 
-        std::cout << "\nApplication is running!\n";
+        std::cout << "\nStopping Pulse Monitor...\n";
     }
 
     void Application::shutdown() noexcept

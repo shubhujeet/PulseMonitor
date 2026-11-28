@@ -12,6 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_executable(PulseMonitor
     src/main.cpp
     src/app/application.cpp
+    src/app/monitoring_collector.cpp
 
     # Core
     src/core/system_info.cpp
@@ -27,7 +28,7 @@ target_include_directories(PulseMonitor
 )
 
 if(MSVC)
-    target_include_directories(PulseMonitor PRIVATE /W4)
+    target_compile_options(PulseMonitor PRIVATE /W4)
 else()
     target_compile_options(PulseMonitor PRIVATE 
         -Wall
